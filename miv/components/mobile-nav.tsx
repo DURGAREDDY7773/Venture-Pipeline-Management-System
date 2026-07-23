@@ -51,12 +51,18 @@ import {
   HelpCircle
 } from "lucide-react"
 import { Logo } from "@/components/logo"
+import { useAuth } from "@/hooks/useAuth"
+import { getDisplayEmail, getDisplayName, getInitials } from "@/lib/auth-display"
+import { type Permission, filterNavItems, getRoleLabel } from "@/lib/rbac"
+import { RoleGuard } from "@/components/role-guard"
 
 interface NavItem {
   title: string
   href?: string
   icon: React.ComponentType<{ className?: string }>
   badge?: string
+  requiredPermissions?: Permission[]
+  ownerOnly?: boolean
   children?: NavItem[]
 }
 
@@ -65,64 +71,71 @@ const navigationItems: NavItem[] = [
     title: "Dashboard",
     href: "/dashboard",
     icon: House,
-    badge: "New"
+    badge: "New",
+    requiredPermissions: ["dashboard:view"]
   },
   {
     title: "Pipeline Management",
     icon: Building2,
+    requiredPermissions: ["ventures:review"],
     children: [
-      { title: "Venture Intake", href: "/dashboard/venture-intake", icon: Plus },
-      { title: "Deal Flow", href: "/dashboard/deal-flow", icon: Activity },
-      { title: "Due Diligence", href: "/dashboard/due-diligence", icon: Shield },
-      { title: "Portfolio", href: "/dashboard/portfolio", icon: Building2 }
+      { title: "Venture Intake", href: "/dashboard/venture-intake", icon: Plus, requiredPermissions: ["ventures:create"] },
+      { title: "Deal Flow", href: "/dashboard/deal-flow", icon: Activity, requiredPermissions: ["ventures:review"] },
+      { title: "Due Diligence", href: "/dashboard/due-diligence", icon: Shield, requiredPermissions: ["ventures:review"] },
+      { title: "Portfolio", href: "/dashboard/portfolio", icon: Building2, requiredPermissions: ["ventures:review"] }
     ]
   },
   {
     title: "Analytics & Insights",
     icon: BarChart3,
+    requiredPermissions: ["analytics:view"],
     children: [
-      { title: "Performance Analytics", href: "/dashboard/performance-analytics", icon: TrendingUp },
-      { title: "AI Analysis", href: "/dashboard/ai-analysis", icon: Brain },
-      { title: "Advanced Reports", href: "/dashboard/advanced-reports", icon: FileText },
-      { title: "Custom Dashboards", href: "/dashboard/custom-dashboards", icon: BarChart }
+      { title: "Performance Analytics", href: "/dashboard/performance-analytics", icon: TrendingUp, requiredPermissions: ["analytics:view"] },
+      { title: "AI Analysis", href: "/dashboard/ai-analysis", icon: Brain, requiredPermissions: ["analytics:view"] },
+      { title: "Advanced Reports", href: "/dashboard/advanced-reports", icon: FileText, requiredPermissions: ["analytics:view"] },
+      { title: "Custom Dashboards", href: "/dashboard/custom-dashboards", icon: BarChart, requiredPermissions: ["analytics:view"] }
     ]
   },
   {
     title: "Capital Management",
     icon: DollarSign,
+    requiredPermissions: ["capital:view"],
     children: [
-      { title: "Capital Facilitation", href: "/dashboard/capital-facilitation", icon: DollarSign },
-      { title: "Investment Rounds", href: "/dashboard/investment-rounds", icon: TrendingUp },
-      { title: "Fund Management", href: "/dashboard/fund-management", icon: ChartPie },
-      { title: "Exit Strategy", href: "/dashboard/exit-strategy", icon: Rocket }
+      { title: "Capital Facilitation", href: "/dashboard/capital-facilitation", icon: DollarSign, requiredPermissions: ["capital:view"] },
+      { title: "Investment Rounds", href: "/dashboard/investment-rounds", icon: TrendingUp, requiredPermissions: ["capital:view"] },
+      { title: "Fund Management", href: "/dashboard/fund-management", icon: ChartPie, requiredPermissions: ["capital:view"] },
+      { title: "Exit Strategy", href: "/dashboard/exit-strategy", icon: Rocket, requiredPermissions: ["capital:view"] }
     ]
   },
   {
     title: "Impact & GEDSI",
     icon: Heart,
+    requiredPermissions: ["impact:view"],
     children: [
-      { title: "GEDSI Tracker", href: "/dashboard/gedsi-tracker", icon: Users },
-      { title: "Impact Reports", href: "/dashboard/impact-reports", icon: Award },
-      { title: "Sustainability Metrics", href: "/dashboard/sustainability", icon: Globe },
-      { title: "Social Impact", href: "/dashboard/social-impact", icon: Heart }
+      { title: "GEDSI Tracker", href: "/dashboard/gedsi-tracker", icon: Users, requiredPermissions: ["impact:view"] },
+      { title: "Impact Reports", href: "/dashboard/impact-reports", icon: Award, requiredPermissions: ["impact:view"] },
+      { title: "Sustainability Metrics", href: "/dashboard/sustainability", icon: Globe, requiredPermissions: ["impact:view"] },
+      { title: "Social Impact", href: "/dashboard/social-impact", icon: Heart, requiredPermissions: ["impact:view"] }
     ]
   },
   {
     title: "Operations",
     icon: Settings,
     children: [
-      { title: "Team Management", href: "/dashboard/team-management", icon: Users },
-      { title: "Document Management", href: "/dashboard/documents", icon: FileText },
-      { title: "Calendar & Events", href: "/dashboard/calendar", icon: Calendar },
-      { title: "System Settings", href: "/dashboard/system-settings", icon: Settings }
+      { title: "Team Management", href: "/dashboard/team-management", icon: Users, requiredPermissions: ["team:manage"] },
+      { title: "Document Management", href: "/dashboard/documents", icon: FileText, requiredPermissions: ["documents:review"] },
+      { title: "Calendar & Events", href: "/dashboard/calendar", icon: Calendar, requiredPermissions: ["dashboard:view"] },
+      { title: "System Settings", href: "/dashboard/system-settings", icon: Settings, requiredPermissions: ["settings:manage"], ownerOnly: true }
     ]
   }
 ]
 
 export function MobileNav() {
   const pathname = usePathname()
+  const { user, loading, isAuthenticated, logout } = useAuth()
   const [isOpen, setIsOpen] = useState(false)
   const [expandedItems, setExpandedItems] = useState<string[]>([])
+  const visibleNavigationItems = filterNavItems(navigationItems, user)
 
   const toggleExpanded = (title: string) => {
     setExpandedItems(prev => 
@@ -177,18 +190,21 @@ export function MobileNav() {
 
         {/* Navigation */}
         <nav className="flex-1 px-4 py-6 space-y-4 overflow-y-auto">
-          {navigationItems.map((item) => (
+          {visibleNavigationItems.map((item) => {
+            const itemHref = item.href
+
+            return (
             <div key={item.title}>
               {/* Main Navigation Item */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  {item.href ? (
+                  {itemHref ? (
                     <Link
-                      href={item.href}
-                      onClick={() => handleNavClick(item.href)}
+                      href={itemHref}
+                      onClick={() => handleNavClick(itemHref)}
                       className={cn(
                         "group flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-slate-900 flex-1",
-                        isActive(item.href)
+                        isActive(itemHref)
                           ? "bg-blue-600/20 text-blue-100 border-l-4 border-blue-500"
                           : "text-slate-300 hover:bg-slate-800/80 hover:text-white hover:border-l-4 hover:border-slate-600"
                       )}
@@ -239,53 +255,73 @@ export function MobileNav() {
                 {/* Sub-navigation Items */}
                 {item.children && isExpanded(item.title) && (
                   <div className="ml-6 space-y-1">
-                    {item.children.map((child) => (
-                      <Link
-                        key={child.href}
-                        href={child.href}
-                        onClick={() => handleNavClick(child.href)}
-                        className={cn(
-                          "group flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-slate-900",
-                          isActive(child.href)
-                            ? "bg-blue-600/20 text-blue-100 border-l-2 border-blue-500"
-                            : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 hover:border-l-2 hover:border-slate-600"
-                        )}
-                      >
-                        <child.icon className="mr-3 h-4 w-4 transition-colors" />
-                        <span>{child.title}</span>
-                      </Link>
-                    ))}
+                    {item.children.map((child) => {
+                      const childHref = child.href || "#"
+
+                      return (
+                        <Link
+                          key={childHref}
+                          href={childHref}
+                          onClick={() => handleNavClick(childHref)}
+                          className={cn(
+                            "group flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-slate-900",
+                            isActive(childHref)
+                              ? "bg-blue-600/20 text-blue-100 border-l-2 border-blue-500"
+                              : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 hover:border-l-2 hover:border-slate-600"
+                          )}
+                        >
+                          <child.icon className="mr-3 h-4 w-4 transition-colors" />
+                          <span>{child.title}</span>
+                        </Link>
+                      )
+                    })}
                   </div>
                 )}
               </div>
             </div>
-          ))}
+            )
+          })}
         </nav>
 
         {/* Footer */}
         <div className="p-4 border-t border-slate-800 space-y-4">
           {/* Quick Actions */}
           <div className="grid grid-cols-2 gap-2">
-            <Button size="sm" variant="outline" className="text-xs text-slate-700 border-slate-300 hover:bg-slate-100 hover:text-slate-900">
-              <Plus className="h-3 w-3 mr-1" />
-              New Venture
-            </Button>
-            <Button size="sm" variant="outline" className="text-xs text-slate-700 border-slate-300 hover:bg-slate-100 hover:text-slate-900">
-              <BarChart className="h-3 w-3 mr-1" />
-              Report
-            </Button>
+            <RoleGuard user={user} permissions={["ventures:create"]}>
+              <Button size="sm" variant="outline" className="text-xs text-slate-700 border-slate-300 hover:bg-slate-100 hover:text-slate-900">
+                <Plus className="h-3 w-3 mr-1" />
+                New Venture
+              </Button>
+            </RoleGuard>
+            <RoleGuard user={user} permissions={["analytics:view"]}>
+              <Button size="sm" variant="outline" className="text-xs text-slate-700 border-slate-300 hover:bg-slate-100 hover:text-slate-900">
+                <BarChart className="h-3 w-3 mr-1" />
+                Report
+              </Button>
+            </RoleGuard>
           </div>
 
           {/* User Profile */}
           <div className="flex items-center space-x-3 p-3 bg-slate-800/50 rounded-lg">
             <div className="w-10 h-10 bg-blue-600 rounded-full flex items-center justify-center">
-              <User className="h-5 w-5 text-white" />
+              {isAuthenticated && user ? (
+                <span className="text-sm font-bold text-white">{getInitials(user)}</span>
+              ) : (
+                <User className="h-5 w-5 text-white" />
+              )}
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-slate-100 truncate">John Doe</p>
-              <p className="text-xs text-slate-400 truncate">john@miv.com</p>
+              <p className="text-sm font-medium text-slate-100 truncate">
+                {loading ? "Loading..." : isAuthenticated ? getDisplayName(user) : "User"}
+              </p>
+              <p className="text-xs text-slate-400 truncate">
+                {isAuthenticated ? getDisplayEmail(user) : ""}
+              </p>
+              {isAuthenticated && (
+                <p className="text-[10px] text-slate-500 truncate">{getRoleLabel(user?.role)}</p>
+              )}
             </div>
-            <Button size="sm" variant="ghost" className="h-8 w-8 p-0">
+            <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={logout}>
               <LogOut className="h-4 w-4" />
             </Button>
           </div>

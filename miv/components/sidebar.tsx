@@ -49,12 +49,17 @@ import { Logo } from "@/components/logo";
 import { useSession, signIn, signOut } from "next-auth/react";
 import { GlobalSearch, useGlobalSearch } from "@/components/global-search";
 import { useAuth } from "@/hooks/useAuth";
+import { getDisplayEmail, getDisplayName, getInitials } from "@/lib/auth-display";
+import { type Permission, filterNavItems, getRoleLabel, hasPermission } from "@/lib/rbac";
+import { RoleGuard } from "@/components/role-guard";
 
 interface NavItem {
   title: string;
   href?: string;
   icon: React.ComponentType<{ className?: string }>;
   badge?: string;
+  requiredPermissions?: Permission[];
+  ownerOnly?: boolean;
   children?: NavItem[];
 }
 
@@ -64,93 +69,110 @@ const navigationItems: NavItem[] = [
     href: "/dashboard",
     icon: House,
     badge: "New",
+    requiredPermissions: ["dashboard:view"],
   },
   {
     title: "Pipeline Management",
     icon: Building2,
+    requiredPermissions: ["ventures:review"],
     children: [
       {
         title: "Venture Intake",
         href: "/dashboard/venture-intake",
         icon: Plus,
+        requiredPermissions: ["ventures:create"],
       },
-      { title: "Deal Flow", href: "/dashboard/deal-flow", icon: Activity },
+      { title: "Deal Flow", href: "/dashboard/deal-flow", icon: Activity, requiredPermissions: ["ventures:review"] },
       {
         title: "Due Diligence",
         href: "/dashboard/due-diligence",
         icon: Shield,
+        requiredPermissions: ["ventures:review"],
       },
-      { title: "Portfolio", href: "/dashboard/portfolio", icon: Building2 },
+      { title: "Portfolio", href: "/dashboard/portfolio", icon: Building2, requiredPermissions: ["ventures:review"] },
     ],
   },
   {
     title: "Analytics & Insights",
     icon: BarChart3,
+    requiredPermissions: ["analytics:view"],
     children: [
       {
         title: "Performance Analytics",
         href: "/dashboard/performance-analytics",
         icon: TrendingUp,
+        requiredPermissions: ["analytics:view"],
       },
-      { title: "AI Analysis", href: "/dashboard/ai-analysis", icon: Brain },
+      { title: "AI Analysis", href: "/dashboard/ai-analysis", icon: Brain, requiredPermissions: ["analytics:view"] },
       {
         title: "Advanced Reports",
         href: "/dashboard/advanced-reports",
         icon: FileText,
+        requiredPermissions: ["analytics:view"],
       },
       {
         title: "Custom Dashboards",
         href: "/dashboard/custom-dashboards",
         icon: BarChart,
+        requiredPermissions: ["analytics:view"],
       },
     ],
   },
   {
     title: "Capital Management",
     icon: DollarSign,
+    requiredPermissions: ["capital:view"],
     children: [
       {
         title: "Capital Facilitation",
         href: "/dashboard/capital-facilitation",
         icon: DollarSign,
+        requiredPermissions: ["capital:view"],
       },
       {
         title: "Investment Rounds",
         href: "/dashboard/investment-rounds",
         icon: TrendingUp,
+        requiredPermissions: ["capital:view"],
       },
       {
         title: "Fund Management",
         href: "/dashboard/fund-management",
         icon: ChartPie,
+        requiredPermissions: ["capital:view"],
       },
       {
         title: "Exit Strategy",
         href: "/dashboard/exit-strategy",
         icon: Rocket,
+        requiredPermissions: ["capital:view"],
       },
     ],
   },
   {
     title: "Impact & GEDSI",
     icon: Heart,
+    requiredPermissions: ["impact:view"],
     children: [
-      { title: "GEDSI Tracker", href: "/dashboard/gedsi-tracker", icon: Users },
+      { title: "GEDSI Tracker", href: "/dashboard/gedsi-tracker", icon: Users, requiredPermissions: ["impact:view"] },
       {
         title: "Impact Reports",
         href: "/dashboard/impact-reports",
         icon: Award,
+        requiredPermissions: ["impact:view"],
       },
       {
         title: "Sustainability Metrics",
         href: "/dashboard/sustainability",
         icon: Globe,
+        requiredPermissions: ["impact:view"],
       },
-      { title: "Social Impact", href: "/dashboard/social-impact", icon: Heart },
+      { title: "Social Impact", href: "/dashboard/social-impact", icon: Heart, requiredPermissions: ["impact:view"] },
       {
         title: "IRIS Metrics",
         href: "/dashboard/iris-metrics",
         icon: PieChart,
+        requiredPermissions: ["impact:view"],
       },
     ],
   },
@@ -162,33 +184,41 @@ const navigationItems: NavItem[] = [
         title: "Impact Documents",
         href: "/dashboard/impact-documents",
         icon: FileText,
+        requiredPermissions: ["documents:review"],
       },
       {
         title: "Team Management",
         href: "/dashboard/team-management",
         icon: Users,
+        requiredPermissions: ["team:manage"],
       },
-      { title: "Notifications", href: "/dashboard/notifications", icon: Bell },
+      { title: "Notifications", href: "/dashboard/notifications", icon: Bell, requiredPermissions: ["dashboard:view"] },
       {
         title: "Calendar & Events",
         href: "/dashboard/calendar",
         icon: Calendar,
+        requiredPermissions: ["dashboard:view"],
       },
       {
         title: "Test Environment",
         href: "/dashboard/test-environment",
         icon: Settings,
+        requiredPermissions: ["testEnvironment:view"],
+        ownerOnly: true,
       },
       {
         title: "System Settings",
         href: "/dashboard/system-settings",
         icon: Settings,
+        requiredPermissions: ["settings:manage"],
+        ownerOnly: true,
       },
-      { title: "Workflows", href: "/dashboard/workflows", icon: Activity },
+      { title: "Workflows", href: "/dashboard/workflows", icon: Activity, requiredPermissions: ["dashboard:view"] },
       {
         title: "Document Management",
         href: "/dashboard/documents",
         icon: FileText,
+        requiredPermissions: ["documents:review"],
       },
     ],
   },
@@ -200,6 +230,7 @@ export function Sidebar() {
   const [expandedItems, setExpandedItems] = useState<string[]>([]);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const globalSearch = useGlobalSearch();
+  const visibleNavigationItems = filterNavItems(navigationItems, user);
 
   const toggleExpanded = (title: string) => {
     setExpandedItems((prev) =>
@@ -260,7 +291,7 @@ export function Sidebar() {
 
         {/* Navigation */}
         <nav className="flex-1 px-3 py-6 space-y-6 overflow-y-auto">
-          {navigationItems.map((item) => (
+          {visibleNavigationItems.map((item) => (
             <div key={item.title}>
               {/* Main Navigation Item */}
               <div className="space-y-1">
@@ -357,14 +388,16 @@ export function Sidebar() {
             <div className="space-y-3">
               {/* Quick Actions */}
               <div className="flex space-x-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="flex-1 text-xs text-slate-700 border-slate-300 hover:bg-slate-100 hover:text-slate-900"
-                >
-                  <Plus className="h-3 w-3 mr-1" />
-                  New Venture
-                </Button>
+                <RoleGuard user={user} permissions={["ventures:create"]}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="flex-1 text-xs text-slate-700 border-slate-300 hover:bg-slate-100 hover:text-slate-900"
+                  >
+                    <Plus className="h-3 w-3 mr-1" />
+                    New Venture
+                  </Button>
+                </RoleGuard>
                 <Button
                   size="sm"
                   variant="outline"
@@ -381,9 +414,7 @@ export function Sidebar() {
                 <div className="w-8 h-8 bg-blue-600 rounded-full flex items-center justify-center">
                   {isAuthenticated && user ? (
                     <span className="text-sm font-bold text-white">
-                      {(
-                        user.firstName.charAt(0) + user.lastName.charAt(0)
-                      ).toUpperCase()}
+                      {getInitials(user)}
                     </span>
                   ) : (
                     <User className="h-4 w-4 text-white" />
@@ -402,13 +433,13 @@ export function Sidebar() {
                   ) : isAuthenticated && user ? (
                     <>
                       <p className="text-sm font-medium text-slate-100 truncate">
-                        {user.firstName} {user.lastName}
+                        {getDisplayName(user)}
                       </p>
                       <p className="text-xs text-slate-400 truncate">
-                        {user.email}
+                        {getDisplayEmail(user)}
                       </p>
                       <p className="text-[10px] text-slate-500 truncate">
-                        ID: {user.id}
+                        {getRoleLabel(user.role)}
                       </p>
                     </>
                   ) : (

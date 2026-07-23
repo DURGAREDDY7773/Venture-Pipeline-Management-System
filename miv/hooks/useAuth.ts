@@ -1,10 +1,13 @@
 import { useState, useEffect } from 'react'
+import { normalizeRole } from '@/lib/rbac'
 
 interface User {
   id: string
   email: string
-  firstName: string
-  lastName: string
+  firstName?: string
+  lastName?: string
+  name?: string
+  image?: string
   role: string
 }
 
@@ -34,8 +37,29 @@ export function useAuth() {
       if (response.ok) {
         const data = await response.json()
         if (data.success && data.user) {
+          const sourceUser = data.user as {
+            id?: string
+            email?: string
+            firstName?: string
+            lastName?: string
+            name?: string
+            image?: string
+            role?: string | null
+          }
+
+          const fallbackNameParts = sourceUser.name?.split(/\s+/).filter(Boolean) ?? []
+          const normalizedRole = normalizeRole(sourceUser.role)
+
           setAuthState({
-            user: data.user,
+            user: {
+              id: sourceUser.id || '',
+              email: sourceUser.email || '',
+              firstName: sourceUser.firstName || fallbackNameParts[0] || '',
+              lastName: sourceUser.lastName || fallbackNameParts.slice(1).join(' ') || '',
+              name: sourceUser.name,
+              image: sourceUser.image,
+              role: normalizedRole || sourceUser.role || '',
+            },
             loading: false,
             isAuthenticated: true,
           })

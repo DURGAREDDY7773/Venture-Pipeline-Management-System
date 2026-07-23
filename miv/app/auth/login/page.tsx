@@ -15,6 +15,7 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { PUBLIC_BACKEND_URL } from "@/lib/constants";
+import { ROLES, normalizeRole } from "@/lib/rbac";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -55,7 +56,7 @@ export default function LoginPage() {
       // Redirect to dashboard on success
       console.log("login response", responseBody);
       if (responseBody?.message === "Authentication Passed") {
-        if (responseBody?.user.role === "user") {
+        if (normalizeRole(responseBody?.user.role) === ROLES.FOUNDER) {
           window.location.href = "/user-dashboard";
         } else {
           window.location.href = "/dashboard";
